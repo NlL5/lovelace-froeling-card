@@ -30,6 +30,24 @@ A custom Home Assistant card for visualizing and interacting with Froeling syste
 Add the card to your Lovelace dashboard and configure your entities accordingly.
 
 
+### Heating elements
+
+The buffer and boiler cards can show electric heating elements, for example a heating rod that an energy manager runs with surplus solar power. They are not part of the Froeling controller, so any Home Assistant entity can be used.
+
+```yaml
+type: custom:froeling-puffer-card
+heating_elements:
+  - entity: sensor.heating_rod_power   # value shown in the label
+    active_entity: switch.heating_rod  # optional; without it the rod is shown active while the value is above 0
+    active_state: active, active_forced  # optional states that mean active (list or comma separated); default: on or a number above 0
+    position: top                      # top, middle, bottom or a y coordinate of the SVG
+    name: Heating rod                  # optional tooltip
+```
+
+The card editor offers two heating elements, YAML accepts any number.
+
+![Heating elements](img/heating-elements.png)
+
 ## License
 
 This project is licensed under the MIT License. See the LICENSE file for details.

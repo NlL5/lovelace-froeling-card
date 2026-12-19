@@ -32,6 +32,19 @@ class BaseFroelingCard extends HTMLElement {
         .clickable-text:hover {
           opacity: 0.8;
         }
+
+        .heating-element-rod {
+          fill: #BBBBBB;
+        }
+
+        .heating-element-symbol {
+          fill: #646464;
+        }
+
+        .heating-element-rod.heating-element-on,
+        .heating-element-symbol.heating-element-on {
+          fill: #FF8C00;
+        }
       </style>
       <ha-card class="card-content ha-scrollbar">Loading…</ha-card>
     `;
@@ -56,6 +69,7 @@ class BaseFroelingCard extends HTMLElement {
                 svg = this._applySvgViewBox(svg, this._config.viewBox);
             }
             this.shadowRoot.querySelector(".card-content").innerHTML = svg;
+            this._renderHeatingElements();
             this._svgLoaded = true;
             if (this._hass) this._updateAll();
         } catch (error) {
@@ -115,6 +129,107 @@ class BaseFroelingCard extends HTMLElement {
             if (displayId) {
                 this._updateDisplay(displayId, display);
             }
+        });
+        this._updateHeatingElements();
+    }
+
+    // Heating elements, e.g. an electric heating rod run by an energy manager
+    // with surplus solar power. They are not part of the Froeling controller,
+    // so they are drawn on top of the SVG. Cards with a tank set
+    // this.heatingElementArea to support them.
+    _heatingElementConfigs() {
+        const configs = this._config?.heating_elements;
+        if (!configs || !this.heatingElementArea) return [];
+        return (Array.isArray(configs) ? configs : Object.values(configs))
+            .filter((cfg) => cfg && cfg.entity);
+    }
+
+    _renderHeatingElements() {
+        const svg = this.shadowRoot.querySelector(".card-content svg");
+        const area = this.heatingElementArea;
+        if (!svg || !area) return;
+        const ns = "http://www.w3.org/2000/svg";
+        const make = (tag, attrs, parent) => {
+            const el = document.createElementNS(ns, tag);
+            Object.entries(attrs).forEach(([key, value]) => el.setAttribute(key, value));
+            parent.appendChild(el);
+            return el;
+        };
+
+        this._heatingElementConfigs().forEach((cfg, index) => {
+            const y = typeof cfg.position === "number"
+                ? cfg.position
+                : area.positions[cfg.position] ?? area.positions.bottom;
+            const rodLeft = area.wallX - area.rodLength;
+            const labelRight = rodLeft - 3;
+            const labelLeft = labelRight - 78;
+
+            const group = make("g", { id: `heating-element-${index}` }, svg);
+            make("title", {}, group).textContent = cfg.name || t("heizstab");
+
+            // Flange in the tank wall and the rod pointing into the tank
+            make("rect", {
+                x: area.wallX - 2, y: y - 8, width: 10, height: 16, rx: 1.5,
+                style: "fill:#646464",
+            }, group);
+            make("rect", {
+                class: "heating-element-rod",
+                x: rodLeft, y: y - 5, width: area.rodLength, height: 10, rx: 5,
+                style: "stroke:#FFFFFF;stroke-width:1.2",
+            }, group);
+
+            // Label in the style of the other values
+            const label = make("g", { "data-entity-id": cfg.entity, class: "clickable-text" }, group);
+            make("path", {
+                d: `M${labelRight - 3},${y + 13}h-72c-1.6,0-3-1.4-3-3v-20c0-1.6,1.4-3,3-3h72c1.6,0,3,1.4,3,3v20c0,1.6-1.4,3-3,3z`,
+                style: "fill:#FFFFFF;stroke:#C8C8C8;stroke-width:1.0555",
+            }, label);
+            make("path", {
+                d: `M${labelLeft + 26},${y + 13}h-23c-1.6,0-3-1.4-3-3v-20c0-1.6,1.4-3,3-3h23z`,
+                style: "fill:#C8C8C8",
+            }, label);
+            make("path", {
+                class: "heating-element-symbol",
+                d: `M${labelLeft + 15},${y - 9}l-7,11h5l-2,8l7,-11h-5z`,
+            }, label);
+            make("text", {
+                class: "heating-element-value",
+                x: (labelLeft + 26 + labelRight) / 2,
+                y: y + 5,
+                style: "font-family:Roboto,Arial,Helvetica,sans-serif;font-size:14px;fill:#323232;text-anchor:middle",
+            }, label);
+        });
+    }
+
+    _updateHeatingElements() {
+        if (!this._hass) return;
+        this._heatingElementConfigs().forEach((cfg, index) => {
+            const group = this.shadowRoot.querySelector(`#heating-element-${index}`);
+            if (!group) return;
+            const stateObj = this._hass.states[cfg.entity];
+            // formatEntityState also translates text states such as levels
+            const text = stateObj ? this._hass.formatEntityState(stateObj) : "N/A";
+            const value = group.querySelector(".heating-element-value");
+            value.textContent = text;
+            // Shrink long values such as "2.400 W" to fit the label
+            value.style.fontSize = "14px";
+            const width = value.getComputedTextLength?.() ?? 0;
+            if (width > 48) value.style.fontSize = `${Math.max(9, (14 * 48) / width)}px`;
+
+            // Active: the state of active_entity (or entity) is one of
+            // active_state, or by default "on" or a number above 0
+            const activeObj = cfg.active_entity ? this._hass.states[cfg.active_entity] : stateObj;
+            const activeState = activeObj?.state;
+            const activeStates = cfg.active_state === undefined || cfg.active_state === ""
+                ? null
+                : (Array.isArray(cfg.active_state) ? cfg.active_state : String(cfg.active_state).split(","))
+                    .map((state) => String(state).trim());
+            const active = activeStates
+                ? activeStates.includes(activeState)
+                : activeState === "on"
+                    || (activeState !== "" && !isNaN(Number(activeState)) && Number(activeState) > 0);
+            group.querySelector(".heating-element-rod").classList.toggle("heating-element-on", active);
+            group.querySelector(".heating-element-symbol").classList.toggle("heating-element-on", active);
         });
     }
 
@@ -221,6 +336,11 @@ const TRANSLATIONS = {
         'puffer-heizelement-leistung': 'Puffer Heizelement Leistung',
         'pufferspeicher-h3': 'Hygienespeicher H3',
         'warmwassertemperatur': 'Warmwassertemperatur',
+        'heizstab': 'Heizstab',
+        'heizstaebe': 'Heizstab (nicht Teil der Fröling-Regelung)',
+        'position-top': 'oben',
+        'position-middle': 'Mitte',
+        'position-bottom': 'unten',
     },
     'en': {
         'kessel': 'Boiler',
@@ -267,6 +387,11 @@ const TRANSLATIONS = {
         'puffer-heizelement-leistung': 'Buffer Heating Element Power',
         'pufferspeicher-h3': 'Hygienic Buffer Tank H3',
         'warmwassertemperatur': 'DHW Temperature',
+        'heizstab': 'Heating element',
+        'heizstaebe': 'Heating element (not part of the Froeling controller)',
+        'position-top': 'top',
+        'position-middle': 'middle',
+        'position-bottom': 'bottom',
     }
 };
 
@@ -411,6 +536,40 @@ const viewBoxGroup = (title, x, y, width, height) => ({
             default: height,
         },
     ],
+});
+
+// Heating elements (not part of the Froeling controller), two in the editor,
+// any number in YAML
+const heatingElementGroup = () => ({
+    name: "heating_elements",
+    title: t("heizstaebe"),
+    type: "expandable",
+    expanded: false,
+    schema: [1, 2].map((n) => ({
+        name: `element_${n}`,
+        title: `${t("heizstab")} ${n}`,
+        type: "expandable",
+        expanded: false,
+        schema: [
+            { name: "entity", title: "entity", selector: { entity: {} } },
+            { name: "active_entity", title: "active_entity", selector: { entity: {} } },
+            { name: "active_state", title: "active_state", selector: { text: {} } },
+            {
+                name: "position",
+                title: "position",
+                selector: {
+                    select: {
+                        mode: "dropdown",
+                        options: ["top", "middle", "bottom"].map((value) => ({
+                            value,
+                            label: t(`position-${value}`),
+                        })),
+                    },
+                },
+            },
+            { name: "name", title: "name", selector: { text: {} } },
+        ],
+    })),
 });
 
 // Card Entity Group
@@ -992,6 +1151,7 @@ class FroelingBoilerCard extends BaseFroelingCard {
     constructor() {
         super();
         this.svgUrl = "/local/community/lovelace-froeling-card/boiler.svg";
+        this.heatingElementArea = { wallX: 377.7, rodLength: 36, positions: { top: 120, middle: 160, bottom: 210 } };
     }
 
     static getStubConfig() {
@@ -1028,6 +1188,7 @@ class FroelingBoilerCard extends BaseFroelingCard {
                     textEntity("txt_pump-01-rpm", t("pumpen-ansteuerung")),
                     binaryEntity("obj_pump-01", t("boilerpumpe")),
                 ]),
+                heatingElementGroup(),
             ]
         };
         };
@@ -1040,6 +1201,7 @@ class FroelingPufferCard extends BaseFroelingCard {
     constructor() {
         super();
         this.svgUrl = "/local/community/lovelace-froeling-card/puffer.svg";
+        this.heatingElementArea = { wallX: 731.7, rodLength: 40, positions: { top: 60, middle: 165, bottom: 207 } };
     }
 
     static getStubConfig() {
@@ -1106,6 +1268,7 @@ class FroelingPufferCard extends BaseFroelingCard {
                     textEntity("txt_pump-01-rpm", t("pumpen-ansteuerung")),
                     binaryEntity("obj_pump", t("pufferpumpe")),
                 ]),
+                heatingElementGroup(),
             ]
         };
     }
