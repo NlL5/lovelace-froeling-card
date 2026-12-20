@@ -655,7 +655,7 @@ class FroelingKesselCard extends BaseFroelingCard {
 
     static getStubConfig() {
         return {
-            viewBox: { x: 40, y: 40, width: 330, height: 200 },
+            viewBox: { x: 15, y: 15, width: 375, height: 250 },
             entities: {
                 'txt_ash-counter': {
                     entity: 'sensor.froeling_verbleibende_heizstunden_bis_zur_asche_entleeren_warnung',
@@ -722,7 +722,7 @@ class FroelingKesselCard extends BaseFroelingCard {
     static getConfigForm() {
         return {
             schema: [
-                viewBoxGroup("SVG viewBox", 40, 40, 330, 200),
+                viewBoxGroup("SVG viewBox", 15, 15, 375, 250),
                 entityGroup("entities", t("kessel"), [
                     textEntity("txt_ash-counter", t("asche_entleerung")),
                     textEntity("txt_fuel-level", t("fuellstand_pellets")),
