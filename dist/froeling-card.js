@@ -220,10 +220,15 @@ class BaseFroelingCard extends HTMLElement {
             // active_state, or by default "on" or a number above 0
             const activeObj = cfg.active_entity ? this._hass.states[cfg.active_entity] : stateObj;
             const activeState = activeObj?.state;
-            const activeStates = cfg.active_state === undefined || cfg.active_state === ""
+            // YAML 1.1 turns a bare on/off into a boolean
+            const toState = (state) => (state === true ? "on" : state === false ? "off" : String(state).trim());
+            const configured = cfg.active_state;
+            const activeStates = configured === undefined || configured === null || configured === ""
                 ? null
-                : (Array.isArray(cfg.active_state) ? cfg.active_state : String(cfg.active_state).split(","))
-                    .map((state) => String(state).trim());
+                : (Array.isArray(configured)
+                    ? configured
+                    : typeof configured === "string" ? configured.split(",") : [configured]
+                ).map(toState);
             const active = activeStates
                 ? activeStates.includes(activeState)
                 : activeState === "on"
@@ -538,8 +543,8 @@ const viewBoxGroup = (title, x, y, width, height) => ({
     ],
 });
 
-// Heating elements (not part of the Froeling controller), two in the editor,
-// any number in YAML
+// Heating elements (not part of the Froeling controller): element_1 and
+// element_2 in the editor, further element_N keys in YAML
 const heatingElementGroup = () => ({
     name: "heating_elements",
     title: t("heizstaebe"),

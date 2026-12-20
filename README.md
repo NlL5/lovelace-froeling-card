@@ -37,14 +37,15 @@ The buffer and boiler cards can show electric heating elements, for example a he
 ```yaml
 type: custom:froeling-puffer-card
 heating_elements:
-  - entity: sensor.heating_rod_power   # value shown in the label
+  element_1:
+    entity: sensor.heating_rod_power   # value shown in the label
     active_entity: switch.heating_rod  # optional; without it the rod is shown active while the value is above 0
     active_state: active, active_forced  # optional states that mean active (list or comma separated); default: on or a number above 0
     position: top                      # top, middle, bottom or a y coordinate of the SVG
     name: Heating rod                  # optional tooltip
 ```
 
-The card editor offers two heating elements, YAML accepts any number.
+The card editor offers `element_1` and `element_2`. More heating elements can be added in YAML as `element_3`, `element_4` and so on.
 
 ![Heating elements](img/heating-elements.png)
 
